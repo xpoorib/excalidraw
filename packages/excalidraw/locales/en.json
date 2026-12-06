@@ -491,6 +491,8 @@
     "zoomToFit": "Zoom to fit all elements",
     "zoomToSelection": "Zoom to selection",
     "toggleElementLock": "Lock/unlock selection",
+    "rotateSelectionLeft": "Rotate selection left",
+    "rotateSelectionRight": "Rotate selection right",
     "movePageUpDown": "Move page up/down",
     "movePageLeftRight": "Move page left/right",
     "cropStart": "Crop image",

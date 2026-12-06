@@ -517,6 +517,103 @@ const rotateMultipleElements = (
   scene.triggerUpdate();
 };
 
+/**
+ * Rotate a set of selected elements by a fixed `delta` (radians) around their
+ * shared center. Unlike `rotateMultipleElements`, which derives the target
+ * angle from a pointer position, this rotates by a constant step so it can be
+ * driven from the keyboard (e.g. `[` / `]` to nudge the selection by ±90°).
+ *
+ * Mirrors the per-element handling of `rotateMultipleElements` (frames are
+ * skipped, elbow arrows are re-routed, bound elements are updated and
+ * externally-bound ones unbound, bound text is repositioned) so keyboard and
+ * pointer rotation stay consistent.
+ */
+export const rotateElementsByDelta = (
+  elements: readonly NonDeletedExcalidrawElement[],
+  scene: Scene,
+  delta: Radians,
+  renderEnvironment?: RenderEnvironment,
+): void => {
+  if (elements.length === 0 || delta === 0) {
+    return;
+  }
+  const elementsMap = scene.getNonDeletedElementsMap();
+
+  // rotate the whole selection about the common bounding-box center
+  const [x1, y1, x2, y2] = getCommonBounds(elements);
+  const centerX = (x1 + x2) / 2;
+  const centerY = (y1 + y2) / 2;
+
+  const rotatedElementsMap = new Map<
+    ExcalidrawElement["id"],
+    NonDeletedExcalidrawElement
+  >(elements.map((element) => [element.id, element]));
+
+  for (const element of elements) {
+    if (isFrameLikeElement(element)) {
+      // frames cannot be rotated
+      continue;
+    }
+    const [ex1, ey1, ex2, ey2] = getElementAbsoluteCoords(element, elementsMap);
+    const cx = (ex1 + ex2) / 2;
+    const cy = (ey1 + ey2) / 2;
+    const [rotatedCX, rotatedCY] = pointRotateRads(
+      pointFrom(cx, cy),
+      pointFrom(centerX, centerY),
+      delta,
+    );
+
+    const nextAngle = normalizeRadians((element.angle + delta) as Radians);
+
+    const updates = isElbowArrow(element)
+      ? {
+          // elbow arrows cannot be rotated; re-route them to keep their ends
+          points: getArrowLocalFixedPoints(element, elementsMap),
+        }
+      : {
+          x: element.x + (rotatedCX - cx),
+          y: element.y + (rotatedCY - cy),
+          angle: nextAngle,
+        };
+
+    scene.mutateElement(element, updates);
+
+    updateBoundElements(element, scene, {
+      simultaneouslyUpdated: elements,
+      renderEnvironment,
+    });
+
+    if (isBindingElement(element)) {
+      if (element.startBinding) {
+        if (!rotatedElementsMap.has(element.startBinding.elementId)) {
+          unbindBindingElement(element, "start", scene);
+        }
+      }
+      if (element.endBinding) {
+        if (!rotatedElementsMap.has(element.endBinding.elementId)) {
+          unbindBindingElement(element, "end", scene);
+        }
+      }
+    }
+
+    const boundText = getBoundTextElement(element, elementsMap);
+    if (boundText && !isArrowElement(element)) {
+      const { x, y } = computeBoundTextPosition(
+        element,
+        boundText,
+        elementsMap,
+      );
+      scene.mutateElement(boundText, {
+        x,
+        y,
+        angle: nextAngle,
+      });
+    }
+  }
+
+  scene.triggerUpdate();
+};
+
 export const getResizeOffsetXY = (
   transformHandleType: MaybeTransformHandleType,
   selectedElements: NonDeletedExcalidrawElement[],

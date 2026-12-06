@@ -258,6 +258,14 @@ export const HelpDialog = ({ onClose }: { onClose?: () => void }) => {
               shortcuts={["Tab", "Shift+Tab"]}
               isOr={true}
             />
+            <Shortcut
+              label={t("helpDialog.rotateSelectionLeft")}
+              shortcuts={[KEYS.BRACKET_OPEN]}
+            />
+            <Shortcut
+              label={t("helpDialog.rotateSelectionRight")}
+              shortcuts={[KEYS.BRACKET_CLOSE]}
+            />
           </ShortcutIsland>
           <ShortcutIsland
             className="HelpDialog__island--view"
