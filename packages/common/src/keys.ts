@@ -51,6 +51,8 @@ export const KEYS = {
   COMMA: ",",
   SUBTRACT: "-",
   SLASH: "/",
+  BRACKET_OPEN: "[",
+  BRACKET_CLOSE: "]",
 
   A: "a",
   B: "b",

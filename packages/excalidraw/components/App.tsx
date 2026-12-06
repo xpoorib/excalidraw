@@ -21,6 +21,7 @@ import {
   DRAGGING_THRESHOLD,
   ELEMENT_SHIFT_TRANSLATE_AMOUNT,
   ELEMENT_TRANSLATE_AMOUNT,
+  SHIFT_LOCKING_ANGLE,
   EVENT,
   FRAME_STYLE,
   IMAGE_MIME_TYPES,
@@ -97,6 +98,7 @@ import {
   getHoveredElementForBinding,
   isBindingEnabled,
   updateBoundElements,
+  rotateElementsByDelta,
   getFrameArrowIdsToReattach,
   isBoundToElementNotIn,
   moveFrameArrows,
@@ -213,6 +215,8 @@ import { CaptureUpdateAction } from "@excalidraw/history";
 import { getObservedAppState } from "@excalidraw/history";
 
 import { type ApplyToOptions } from "@excalidraw/history";
+
+import type { Radians } from "@excalidraw/math";
 
 import type { GlobalPoint, LocalPoint } from "@excalidraw/math";
 
@@ -5440,6 +5444,35 @@ class App extends React.Component<AppProps, AppState> {
         this.scene.triggerUpdate();
 
         event.preventDefault();
+      } else if (
+        event.key === KEYS.BRACKET_OPEN ||
+        event.key === KEYS.BRACKET_CLOSE
+      ) {
+        // Rotate the selection by ±90°, the keyboard analogue of dragging the
+        // rotation handle. Shift gives a finer 15° step. Bound text is
+        // repositioned alongside its container by `rotateElementsByDelta`, so
+        // only the containers are rotated here.
+        const selectedElements = this.scene.getSelectedElements({
+          selectedElementIds: this.state.selectedElementIds,
+          includeElementsInFrames: true,
+        });
+
+        if (selectedElements.length > 0) {
+          const positive = event.key === KEYS.BRACKET_CLOSE;
+          const step = event.shiftKey ? SHIFT_LOCKING_ANGLE : Math.PI / 2;
+          const delta = (positive ? step : -step) as Radians;
+
+          // one rotation per undo step
+          this.store.scheduleCapture();
+          rotateElementsByDelta(
+            selectedElements,
+            this.scene,
+            delta,
+            this.renderEnvironment,
+          );
+
+          event.preventDefault();
+        }
       } else if (event.key === KEYS.ENTER) {
         const selectedElements = this.scene.getSelectedElements(this.state);
         if (selectedElements.length === 1) {
@@ -9418,12 +9451,16 @@ class App extends React.Component<AppProps, AppState> {
     if (pointerDownState.scrollbars.isOverHorizontal) {
       const x = event.clientX;
       const dx = x - pointerDownState.lastCoords.x;
-      this.viewport.translate({
+      // Updater form is required: `translate` applies the scroll constraints in
+      // a second, function-form `setState`, so reading `this.state` here would
+      // re-base each throttled move on the pre-clamp scroll and let a locked
+      // viewport drift out of its box.
+      this.viewport.translate((state) => ({
         scrollX:
-          this.state.scrollX -
+          state.scrollX -
           (dx * (currentScrollBars.horizontal?.deltaMultiplier || 1)) /
-            this.state.zoom.value,
-      });
+            state.zoom.value,
+      }));
       pointerDownState.lastCoords.x = x;
       return true;
     }
@@ -9431,12 +9468,12 @@ class App extends React.Component<AppProps, AppState> {
     if (pointerDownState.scrollbars.isOverVertical) {
       const y = event.clientY;
       const dy = y - pointerDownState.lastCoords.y;
-      this.viewport.translate({
+      this.viewport.translate((state) => ({
         scrollY:
-          this.state.scrollY -
+          state.scrollY -
           (dy * (currentScrollBars.vertical?.deltaMultiplier || 1)) /
-            this.state.zoom.value,
-      });
+            state.zoom.value,
+      }));
       pointerDownState.lastCoords.y = y;
       return true;
     }
